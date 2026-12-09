@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowDown, ArrowRight, CalendarDays, Camera, ChevronDown, Heart,
-  Menu, Navigation, Quote, Share2, X
+  Menu, Navigation, Quote, Share2, X, Send, ShieldCheck, LogIn, LogOut, Eye, EyeOff
 } from "lucide-react";
+import { supabase } from "./lib/supabase";
 
 const gallery = [
   { title: "A life beautifully lived", note: "Portraits and treasured moments", image: "/images/8.jpg" },
@@ -208,6 +209,35 @@ function App() {
   const [biographyOpen, setBiographyOpen] = useState(false);
   const [showMorePhotos, setShowMorePhotos] = useState(false);
   const [activeStoryImage, setActiveStoryImage] = useState(0);
+  const [publishedTributes, setPublishedTributes] = useState<Array<{ id: string; author_name: string; message: string; submitted_at: string }>>([]);
+  const [tributeName, setTributeName] = useState("");
+  const [tributeMessage, setTributeMessage] = useState("");
+  const [tributeSubmitting, setTributeSubmitting] = useState(false);
+  const [tributeFeedback, setTributeFeedback] = useState("");
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminPasswordVisible, setAdminPasswordVisible] = useState(false);
+  const [adminUser, setAdminUser] = useState(false);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState("");
+  const [adminTributes, setAdminTributes] = useState<Array<{ id: string; author_name: string; message: string; status: string; submitted_at: string }>>([]);
+  const [editingTributeId, setEditingTributeId] = useState<string | null>(null);
+  const [editingAuthorName, setEditingAuthorName] = useState("");
+  const [editingMessage, setEditingMessage] = useState("");
+  const [savingTributeEdit, setSavingTributeEdit] = useState(false);
+
+  useEffect(() => {
+    const loadPublishedTributes = async () => {
+      const { data, error } = await supabase
+        .from("memorial_tributes")
+        .select("id, author_name, message, submitted_at")
+        .eq("status", "published")
+        .order("published_at", { ascending: false });
+      if (!error && data) setPublishedTributes(data);
+    };
+    void loadPublishedTributes();
+  }, []);
 
   useEffect(() => {
     // Preload every portrait so the next photograph is ready before it fades in.
@@ -266,6 +296,129 @@ function App() {
   };
 
   const closeMenu = () => setMenuOpen(false);
+
+  const submitTribute = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTributeSubmitting(true);
+    setTributeFeedback("");
+    const { error } = await supabase.from("memorial_tributes").insert({
+      author_name: tributeName.trim(),
+      message: tributeMessage.trim(),
+      status: "pending",
+    });
+    setTributeSubmitting(false);
+    if (error) {
+      setTributeFeedback("We could not submit your message. Please try again.");
+      return;
+    }
+    setTributeName("");
+    setTributeMessage("");
+    setTributeFeedback("Thank you. Your tribute has been received and will appear after family approval.");
+  };
+
+  const loadAdminTributes = async () => {
+    const { data, error } = await supabase
+      .from("memorial_tributes")
+      .select("id, author_name, message, status, submitted_at")
+      .order("submitted_at", { ascending: false });
+    if (error) {
+      setAdminFeedback("Unable to load submissions. Please refresh and try again.");
+      return;
+    }
+    setAdminTributes(data ?? []);
+  };
+
+  const adminLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAdminLoading(true);
+    setAdminFeedback("");
+    const { data, error } = await supabase.auth.signInWithPassword({ email: adminEmail.trim(), password: adminPassword });
+    if (error || !data.user) {
+      setAdminLoading(false);
+      setAdminFeedback("Login failed. Check your email and password.");
+      return;
+    }
+    const { data: membership, error: membershipError } = await supabase
+      .from("memorial_admins")
+      .select("user_id")
+      .eq("user_id", data.user.id)
+      .maybeSingle();
+    if (membershipError || !membership) {
+      await supabase.auth.signOut();
+      setAdminLoading(false);
+      setAdminFeedback("This account is not authorised to manage memorial tributes.");
+      return;
+    }
+    setAdminUser(true);
+    setAdminPassword("");
+    await loadAdminTributes();
+    setAdminLoading(false);
+  };
+
+  const beginTributeEdit = (item: { id: string; author_name: string; message: string }) => {
+    setEditingTributeId(item.id);
+    setEditingAuthorName(item.author_name);
+    setEditingMessage(item.message);
+    setAdminFeedback("");
+  };
+
+  const cancelTributeEdit = () => {
+    setEditingTributeId(null);
+    setEditingAuthorName("");
+    setEditingMessage("");
+  };
+
+  const saveTributeEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingTributeId) return;
+    setSavingTributeEdit(true);
+    setAdminFeedback("");
+    const { error } = await supabase
+      .from("memorial_tributes")
+      .update({ author_name: editingAuthorName.trim(), message: editingMessage.trim() })
+      .eq("id", editingTributeId);
+    setSavingTributeEdit(false);
+    if (error) {
+      setAdminFeedback("We could not save your changes. Please try again.");
+      return;
+    }
+    cancelTributeEdit();
+    await loadAdminTributes();
+    const { data } = await supabase
+      .from("memorial_tributes")
+      .select("id, author_name, message, submitted_at")
+      .eq("status", "published")
+      .order("published_at", { ascending: false });
+    setPublishedTributes(data ?? []);
+    setAdminFeedback("Tribute updated successfully.");
+  };
+
+  const updateTributeStatus = async (id: string, status: "published" | "rejected") => {
+    setAdminFeedback("");
+    const update = status === "published"
+      ? { status, published_at: new Date().toISOString() }
+      : { status, published_at: null };
+    const { error } = await supabase.from("memorial_tributes").update(update).eq("id", id);
+    if (error) {
+      setAdminFeedback("We could not update that tribute. Please try again.");
+      return;
+    }
+    await loadAdminTributes();
+    const { data } = await supabase
+      .from("memorial_tributes")
+      .select("id, author_name, message, submitted_at")
+      .eq("status", "published")
+      .order("published_at", { ascending: false });
+    setPublishedTributes(data ?? []);
+    setAdminFeedback("Tribute updated successfully.");
+  };
+
+  const adminLogout = async () => {
+    await supabase.auth.signOut();
+    setAdminUser(false);
+    setAdminTributes([]);
+    setAdminFeedback("You have signed out.");
+  };
 
   return (
     <div className="site-shell">
@@ -390,6 +543,53 @@ function App() {
           }
         }
 
+        .tribute-submit-form {
+          font-family: Georgia, "Times New Roman", serif;
+        }
+        
+        .tribute-submit-form h3 {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: clamp(26px, 3vw, 34px);
+          font-weight: 600;
+          letter-spacing: -0.5px;
+          color: #173d30;
+        }
+        
+        .tribute-form-description {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 17px;
+          font-style: italic;
+          line-height: 1.9;
+          color: #68645d;
+        }
+        
+        .tribute-form-label {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 17px;
+          font-weight: 600;
+          letter-spacing: 0.2px;
+        }
+        
+        .tribute-form-control {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 16px;
+          line-height: 1.8;
+        }
+        
+        .tribute-form-control::placeholder {
+          font-family: Georgia, "Times New Roman", serif;
+          font-style: italic;
+          color: #999184;
+          opacity: 1;
+        }
+        
+        .tribute-submit-button {
+          font-family: Georgia, "Times New Roman", serif;
+          font-weight: 700;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+        }
+        
 
 
       `}</style>
@@ -643,23 +843,176 @@ function App() {
             <p>Remembering a life through the words and memories of those who knew her.</p>
           </div>
           <div className="tribute-grid">
-            {(showAllTributes ? tributes : tributes.slice(0, 2)).map((item) => (
-              <article className="tribute-card" key={item.name}>
+            {[...tributes.map((item, index) => ({
+              id: `family-${index}`,
+              initials: item.initials,
+              name: item.name,
+              date: item.date,
+              message: item.message,
+            })), ...publishedTributes.map((item) => ({
+              id: item.id,
+              initials: item.author_name.trim().split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+              name: item.author_name,
+              date: new Date(item.submitted_at).toLocaleDateString("en-NG", { month: "long", year: "numeric" }),
+              message: item.message,
+            }))].slice(0, showAllTributes ? undefined : 2).map((item) => (
+              <article className="tribute-card" key={item.id}>
                 <Quote className="tribute-quote" />
                 <p>{item.message}</p>
                 <div className="tribute-author"><span>{item.initials}</span><div><strong>{item.name}</strong><small>{item.date}</small></div></div>
               </article>
             ))}
           </div>
-          <button className="outline-button" onClick={() => setShowAllTributes(!showAllTributes)}>{showAllTributes ? "SHOW LESS" : "VIEW MORE"}
-            <ChevronDown
-              size={15}
-              style={{
-                transform: showAllTributes ? "rotate(180deg)" : "rotate(0deg)",
-                transition: "transform 0.3s ease",
-              }}
-            /></button>
-          
+          <div style={{ textAlign: "center", margin: "24px auto" }}>
+            <button type="button" className="outline-button" onClick={() => setShowAllTributes(!showAllTributes)}>{showAllTributes ? "SHOW LESS" : "VIEW MORE"}
+              <ChevronDown
+                size={15}
+                style={{
+                  transform: showAllTributes ? "rotate(180deg)" : "rotate(0deg)",
+                  transition: "transform 0.3s ease",
+                }}
+              />
+            </button>
+          </div>
+          <form className="tribute-submit-form" onSubmit={submitTribute} style={{ maxWidth: 760, margin: "54px auto 30px", padding: "30px", background: "#f7f5ef", borderRadius: 12, textAlign: "left" }}>
+            <p className="eyebrow">SHARE YOUR MEMORIES</p>
+            <h3 style={{ color: "#173d30", marginTop: 0 }}>Leave a tribute</h3>
+            <p style={{ color: "#666", lineHeight: 1.7 }}>Share a memory, message of condolence or words of appreciation. Your tribute will be reviewed by the family before it is published.</p>
+            <label htmlFor="tribute-author" style={{ display: "block", margin: "18px 0 7px", fontWeight: 700 }}>Your name</label>
+            <input id="tribute-author" value={tributeName} onChange={(event) => setTributeName(event.target.value)} required minLength={2} maxLength={120} placeholder="Enter the name you want displayed" style={{ width: "100%", boxSizing: "border-box", padding: 13, border: "1px solid #d8d2c4", borderRadius: 6, font: "inherit" }} />
+            <label htmlFor="tribute-message" style={{ display: "block", margin: "18px 0 7px", fontWeight: 700 }}>Your tribute</label>
+            <textarea id="tribute-message" value={tributeMessage} onChange={(event) => setTributeMessage(event.target.value)} required minLength={10} maxLength={10000} rows={6} placeholder="Write your tribute here..." style={{ width: "100%", boxSizing: "border-box", padding: 13, border: "1px solid #d8d2c4", borderRadius: 6, font: "inherit", resize: "vertical" }} />
+            <button className="gold-button" type="submit" disabled={tributeSubmitting} style={{ marginTop: 18, border: 0, cursor: tributeSubmitting ? "wait" : "pointer", opacity: tributeSubmitting ? 0.7 : 1 }}><Send size={15} /> {tributeSubmitting ? "SUBMITTING..." : "SUBMIT TRIBUTE"}</button>
+            {tributeFeedback && <p role="status" style={{ marginTop: 15, color: "#173d30", lineHeight: 1.6 }}>{tributeFeedback}</p>}
+          </form>
+
+          <div style={{ textAlign: "center", margin: "24px auto" }}>
+            <button type="button" className="placeholder-note" onClick={() => { setAdminPanelOpen(!adminPanelOpen); setAdminFeedback(""); }} style={{ background: "none", border: 0, cursor: "pointer", color: "#777", font: "inherit", fontSize: 13 }}>
+              <ShieldCheck size={15} style={{ verticalAlign: "middle", marginRight: 6 }} /> Family administrator
+            </button>
+          </div>
+
+          {adminPanelOpen && (
+            <section className="memorial-admin-panel">
+              <h3 style={{ color: "#173d30", marginTop: 0 }}>Memorial tribute administration</h3>
+              {!adminUser ? (
+                <div className="admin-login-layout">
+                  <div className="admin-login-intro">
+                    <span className="admin-panel-kicker">FAMILY ACCESS</span>
+                    <h4>Welcome back.</h4>
+                    <p>Sign in to review messages shared in memory of Joannah Eyimife. Only authorised family administrators can access submissions.</p>
+                    <div className="admin-login-ornament">✦ <span /> ✦</div>
+                  </div>
+                  <form className="admin-login-form" onSubmit={adminLogin}>
+                    <label htmlFor="admin-email">Administrator email</label>
+                    <input
+                      id="admin-email"
+                      type="email"
+                      value={adminEmail}
+                      onChange={(event) => setAdminEmail(event.target.value)}
+                      required
+                      autoComplete="username"
+                      placeholder="Enter administrator email"
+                    />
+                    <label htmlFor="admin-password">Password</label>
+                    <div className="admin-password-wrap">
+                      <input
+                        id="admin-password"
+                        type={adminPasswordVisible ? "text" : "password"}
+                        value={adminPassword}
+                        onChange={(event) => setAdminPassword(event.target.value)}
+                        required
+                        autoComplete="current-password"
+                        placeholder="Enter your password"
+                      />
+                      <button
+                        type="button"
+                        className="admin-password-toggle"
+                        onClick={() => setAdminPasswordVisible((visible) => !visible)}
+                        aria-label={adminPasswordVisible ? "Hide password" : "Show password"}
+                        aria-pressed={adminPasswordVisible}
+                      >
+                        {adminPasswordVisible ? <EyeOff size={19} /> : <Eye size={19} />}
+                      </button>
+                    </div>
+                    <button className="admin-login-button" type="submit" disabled={adminLoading}>
+                      <LogIn size={17} /> {adminLoading ? "SIGNING IN..." : "SIGN IN SECURELY"}
+                    </button>
+                  </form>
+                </div>
+              ) : (
+                <div className="admin-dashboard">
+                  <div className="admin-dashboard-header">
+                    <div>
+                      <span className="admin-panel-kicker">FAMILY DASHBOARD</span>
+                      <h4>Tribute submissions</h4>
+                      <p>Review each message before it is published on the memorial website.</p>
+                    </div>
+                    <button type="button" onClick={adminLogout} className="admin-logout-button"><LogOut size={16} /> SIGN OUT</button>
+                  </div>
+                  <div className="admin-stat-grid">
+                    <div className="admin-stat-card"><span>Pending review</span><strong>{adminTributes.filter((item) => item.status === "pending").length}</strong></div>
+                    <div className="admin-stat-card"><span>Published</span><strong>{adminTributes.filter((item) => item.status === "published").length}</strong></div>
+                    <div className="admin-stat-card"><span>Rejected</span><strong>{adminTributes.filter((item) => item.status === "rejected").length}</strong></div>
+                    <div className="admin-stat-card admin-stat-total"><span>Total received</span><strong>{adminTributes.length}</strong></div>
+                  </div>
+                  <div className="admin-submissions-heading">
+                    <h5>All submissions</h5>
+                    <span>{adminTributes.length} {adminTributes.length === 1 ? "message" : "messages"}</span>
+                  </div>
+                  {adminTributes.length === 0 ? (
+                    <div className="admin-empty-state"><Heart size={24} /><strong>No submissions yet</strong><p>New tributes will appear here when visitors submit them.</p></div>
+                  ) : adminTributes.map((item) => (
+                    <article className="admin-tribute-card" key={item.id}>
+                      <div className="admin-tribute-topline">
+                        <div className="admin-contributor"><span className="admin-contributor-avatar">{item.author_name.trim().slice(0, 1).toUpperCase()}</span><strong>{item.author_name}</strong></div>
+                        <span className={`admin-status admin-status-${item.status}`}>{item.status}</span>
+                      </div>
+                      {editingTributeId === item.id ? (
+                        <form className="admin-edit-form" onSubmit={saveTributeEdit}>
+                          <label htmlFor={`edit-author-${item.id}`}>Contributor name</label>
+                          <input
+                            id={`edit-author-${item.id}`}
+                            value={editingAuthorName}
+                            onChange={(event) => setEditingAuthorName(event.target.value)}
+                            minLength={2}
+                            maxLength={120}
+                            required
+                          />
+                          <label htmlFor={`edit-message-${item.id}`}>Tribute message</label>
+                          <textarea
+                            id={`edit-message-${item.id}`}
+                            value={editingMessage}
+                            onChange={(event) => setEditingMessage(event.target.value)}
+                            minLength={10}
+                            maxLength={10000}
+                            rows={7}
+                            required
+                          />
+                          <div className="admin-edit-actions">
+                            <button type="submit" className="admin-publish-button" disabled={savingTributeEdit}>{savingTributeEdit ? "SAVING..." : "SAVE CHANGES"}</button>
+                            <button type="button" className="admin-reject-button" onClick={cancelTributeEdit} disabled={savingTributeEdit}>CANCEL</button>
+                          </div>
+                        </form>
+                      ) : (
+                        <p className="admin-tribute-message">{item.message}</p>
+                      )}
+                      <div className="admin-tribute-footer">
+                        <time>{new Date(item.submitted_at).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</time>
+                        <div className="admin-tribute-actions">
+                          {editingTributeId !== item.id && <button type="button" className="admin-edit-button" onClick={() => beginTributeEdit(item)}>EDIT</button>}
+                          {item.status !== "published" && <button type="button" className="admin-publish-button" onClick={() => updateTributeStatus(item.id, "published")}>PUBLISH</button>}
+                          {item.status !== "rejected" && <button type="button" className="admin-reject-button" onClick={() => updateTributeStatus(item.id, "rejected")}>REJECT</button>}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {adminFeedback && <p role="status" style={{ color: "#173d30", marginTop: 14 }}>{adminFeedback}</p>}
+            </section>
+          )}
+
         </section>
 
         <section className="closing">
