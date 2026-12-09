@@ -242,8 +242,8 @@ function App() {
   const shareInvitation = async () => {
     const invitationUrl = `${window.location.origin}${window.location.pathname}#service`;
     const shareData = {
-      title: "Celebration of Life — Mrs Joannah Eyimife",
-      text: "You are warmly invited to celebrate the life and memories of Mrs Joannah Eyimife. View the family invitation and programme:",
+      title: "Celebration of Life — Chief (Mrs.) Joannah Titilayo Eyimife Arokoyo, JP",
+      text: "You are warmly invited to celebrate the life and memories of Mrs Joannah Titilayo Eyimife. View the family invitation and programme:",
       url: invitationUrl,
     };
 
@@ -417,7 +417,7 @@ function App() {
           <div className="hero-content">
             <p className="eyebrow light">IN LOVING MEMORY OF</p>
             <div className="ornament"><span /> ✦ <span /></div>
-            <h1>Mrs Joannah<br /><em>Eyimife Arokoyo(JP)</em></h1>
+            <h1>Chief (Mrs.) Joannah <br /><em>Titilayo Eyimife Arokoyo, JP</em></h1>
             <p className="hero-subtitle">A beautiful life. A precious legacy. An everlasting love.</p>
             <p className="hero-copy">Though she is no longer with us in person, the love she gave and the lives she touched will remain forever.</p>
             <a href="#story" className="gold-button">CELEBRATE HER LIFE <ArrowDown size={16} /></a>
@@ -628,9 +628,9 @@ function App() {
             <div className="keepsake-border">
               <p className="keepsake-kicker">IN LOVING MEMORY OF</p>
               <div className="keepsake-flower">✦</div>
-              <h3>Mrs Joannah<br /><em>Eyimife</em></h3>
+              <h3>Chief (Mrs.) Joannah <br /><em> Titilayo Eyimife Arokoyo, JP</em></h3>
               <div className="keepsake-divider"><span /> ✧ <span /></div>
-              <p className="keepsake-dates">Birthdate - 4th November, 2026</p>
+              <p className="keepsake-dates">100years (1926 - 2026)</p>
               <p className="keepsake-closing">FOREVER LOVED<br />NEVER FORGOTTEN</p>
             </div>
           </div>
