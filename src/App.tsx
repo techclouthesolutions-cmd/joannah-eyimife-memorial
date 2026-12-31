@@ -124,13 +124,6 @@ const tributes = [
       "My grandma was loving, caring, and kind-hearted. She was a giver to a fault, peaceful in spirit, and deeply God-loving.  Though she was my grandma, yet she always called me her grandma—a sweet, funny bond we shared that I will treasure forever. I miss her dearly. Every Sunday visit hasn't remained the same since her passing. If I ever missed a Sunday without visiting her place, I would answer questions of concern— (like; did I offend you, are you trying to abandon me, etc.) that's how much she paid attention, how much she cared. Moomi, you taught us hospitality, you always  made sure we package extra meals for dinner, your home was a home for all. You remained hopeful right up until your passing that you would still walk around again. You never gave up hope, and Faith. That hope, that faith, and hospitality is part of  your legacy I carry with me. Rest well, my dear grandma. You were loved, you are missed, and you will never be forgotten.",
   },
   {
-    initials: "DE",
-    name: "Dayo Eyimife",
-    date: "Dec, 2026",
-    message:
-      "There are some episodes in our lives that words cannot express. You are a gem, and your impact and influence will forever be remembered. Until you could not, you never allowed anyone cook your soup. Because you just had that SPECIAL touch. Every correction was from a place of love, you always had something to GIVE. Mama never plays with anything that has to do with God, church is a must. I celebrate  a life well spent. Forever in our hearts, I LOVE YOU.",
-  },
-  {
     initials: "KA",
     name: "Korede Adebayo Bakers",
     date: "Dec, 2026",
